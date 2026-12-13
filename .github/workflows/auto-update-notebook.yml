@@ -1,0 +1,106 @@
+name: Auto Update Notebook
+
+on:
+  schedule:
+    # Runs at 5:00 AM Asia/Katmandu (UTC+5:45) = 23:15 UTC previous day
+    - cron: '15 23 * * *'
+  workflow_dispatch:  # Allow manual trigger
+
+permissions:
+  contents: write
+
+jobs:
+  update-notebook:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Add cells to test.ipynb
+        run: |
+          python << 'EOF'
+          import json
+          import datetime
+          import uuid
+
+          # Read the notebook
+          with open('test.ipynb', 'r') as f:
+              nb = json.load(f)
+
+          # Generate new cells
+          timestamp = datetime.datetime.now(datetime.timezone.utc).isoformat()
+          
+          new_cells = [
+              {
+                  "cell_type": "code",
+                  "execution_count": None,
+                  "id": str(uuid.uuid4())[:8],
+                  "metadata": {},
+                  "outputs": [],
+                  "source": [
+                      "# Automated update via GitHub Actions\n",
+                      "import datetime\n",
+                      f'print(f"Auto-updated on: {timestamp}")\n',
+                      'print("This cell was added automatically by GitHub Actions at 5 AM Katmandu time")'
+                  ]
+              },
+              {
+                  "cell_type": "code",
+                  "execution_count": None,
+                  "id": str(uuid.uuid4())[:8],
+                  "metadata": {},
+                  "outputs": [],
+                  "source": [
+                      "# Automated data analysis example\n",
+                      "import random\n",
+                      "data = [random.randint(1, 100) for _ in range(20)]\n",
+                      "print(f'Random data: {data}')\n",
+                      "print(f'Mean: {sum(data)/len(data):.2f}')\n",
+                      "print(f'Max: {max(data)}, Min: {min(data)}')\n",
+                      "print(f'Sorted: {sorted(data)}')"
+                  ]
+              },
+              {
+                  "cell_type": "markdown",
+                  "id": str(uuid.uuid4())[:8],
+                  "metadata": {},
+                  "source": [
+                      "## Automated Update\n",
+                      f"- **Triggered by:** GitHub Actions scheduled workflow\n",
+                      f"- **Time:** {timestamp} (UTC)\n",
+                      f"- **Schedule:** Daily at 5:00 AM Asia/Katmandu"
+                  ]
+              }
+          ]
+
+          # Append new cells
+          nb['cells'].extend(new_cells)
+
+          # Write back
+          with open('test.ipynb', 'w') as f:
+              json.dump(nb, f, indent=2)
+
+          print(f"Added {len(new_cells)} new cells to test.ipynb")
+
+      - name: Commit and push changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          
+          git add test.ipynb
+          
+          if git diff --staged --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "Auto-update: Added cells via GitHub Actions at $(date -u +'%Y-%m-%d %H:%M:%S UTC')"
+            git push origin main
+            echo "Changes pushed successfully"
+          fi
